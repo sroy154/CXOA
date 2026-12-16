@@ -7,6 +7,10 @@ type WorkspacePageProps = {
   records: RecordItem[];
   onCreate: () => void;
   onEdit: (record: RecordItem) => void;
+  loading?: boolean;
+  error?: string;
+  feedback?: string;
+  serverBacked?: boolean;
 };
 
 const dateLabel = (value: string) =>
@@ -23,6 +27,10 @@ export default function WorkspacePage({
   records,
   onCreate,
   onEdit,
+  loading,
+  error,
+  feedback,
+  serverBacked,
 }: WorkspacePageProps) {
   const [query, setQuery] = useState('');
   const filteredRecords = useMemo(
@@ -39,13 +47,26 @@ export default function WorkspacePage({
 
   return (
     <>
+      {loading && (
+        <div className="notice"><strong>Loading records...</strong></div>
+      )}
+      {error && (
+        <div className="notice" role="alert"><strong>Unable to complete the request.</strong> {error}</div>
+      )}
+      {feedback && (
+        <div className="notice" role="status"><strong>{feedback}</strong></div>
+      )}
+      {serverBacked ? (
       <div className="notice">
         <Database size={17} />
-        <span>
-          <strong>Frontend preview.</strong> Draft records are stored only in
-          this browser. PostgreSQL and Prisma are not connected yet.
-        </span>
+        <span><strong>Database-backed workspace.</strong> Records are read from and saved to PostgreSQL.</span>
       </div>
+      ) : (
+      <div className="notice">
+        <Database size={17} />
+        <span><strong>Frontend preview.</strong> Draft records are stored only in this browser. PostgreSQL and Prisma are not connected yet.</span>
+      </div>
+      )}
       <div className="table-toolbar">
         <div className="search-wrap">
           <Search size={17} />
@@ -61,7 +82,9 @@ export default function WorkspacePage({
           {filteredRecords.length === 1 ? 'record' : 'records'}
         </span>
       </div>
-      {filteredRecords.length > 0 ? (
+      {loading ? (
+        <div className="empty-panel" role="status"><p>Loading records...</p></div>
+      ) : filteredRecords.length > 0 ? (
         <div className="record-list">
           <div className="record-head">
             <span>Record</span>
@@ -103,7 +126,9 @@ export default function WorkspacePage({
           <p>
             {query
               ? 'Try a different search term.'
-              : 'Create a draft to shape this workspace. Records stay in your browser until the API is connected.'}
+              : serverBacked
+                ? 'Create a server-backed record for this workspace.'
+                : 'Create a draft to shape this workspace. Records stay in your browser until the API is connected.'}
           </p>
           <button
             type="button"

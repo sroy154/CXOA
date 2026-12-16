@@ -1,6 +1,6 @@
 # CXOA
 
-CXOA is a CEO 90-day planning and operations portal prototype. It includes a React frontend and a PostgreSQL data model managed with Prisma. The frontend is currently a UI prototype: it stores draft records in browser local storage and is not connected to an API or authentication service.
+CXOA is a CEO 90-day planning and operations portal prototype. It includes a React frontend, a Fastify/Prisma backend, and a PostgreSQL data model. Project, PlanningCycle, and Task workspaces use the API for persistence; other workspaces still have local browser drafts. Authentication is not implemented, and the Assistant screen is a placeholder rather than a live AI feature.
 
 ## What is in the schema
 
@@ -19,6 +19,7 @@ The schema uses shared enums for work status, priority, health, approval status,
 
 - Node.js and npm
 - React 19, TypeScript, and Vite 6 (`frontend/`)
+- Fastify 5, TypeScript, and Zod 4 (`backend/`)
 - Prisma ORM 7
 - PostgreSQL
 - Prisma's PostgreSQL driver adapter (`@prisma/adapter-pg`)
@@ -75,7 +76,7 @@ npm install
 npm run dev
 ```
 
-The sign-in screen is a visual prototype only; it does not authenticate users or send credentials. Use **Continue to the UI preview** to explore the existing workspaces. To type-check and create a production build, run `npm run build` from `frontend/`.
+The sign-in screen is a visual prototype only; it does not authenticate users or send credentials. Project, PlanningCycle, and Task require the local backend and use PostgreSQL; other workspaces may still use local drafts. The Assistant screen is not connected to an AI service. To type-check and create a production build, run `npm run build` from `frontend/`. Backend API and test instructions are in `backend/README.md`.
 
 ## Project file explorer
 
@@ -228,3 +229,38 @@ CXOA/
 ```
 
 `node_modules/` and `.git/` are omitted because they contain installed dependencies and Git internals, not application source. The `.claude/skills/` and `.windsurf/skills/` entries are platform-specific junctions to the shared skills under `.agents/skills/`.
+## AI Architecture Progress (December 2026)
+
+The first AI slice is a bounded, read-only Task assistant. It can query Tasks
+by status, priority, owner, or due-date range; it exposes only an allowlisted
+Task query and validates answers against returned records.
+
+### Implemented
+
+- Shared Task query service and a registry containing only the read-only
+  `list_tasks` tool, with a 20-result cap and evidence fields.
+- OpenAI Responses adapter and bounded orchestrator using `gpt-6-luna`;
+  requests are stateless, limited to one tool call, use a 15-second timeout,
+  and do not retry.
+- Conversation and tool-execution persistence using existing Prisma models.
+  Records older than the approved 30-day window are purged when the assistant
+  persistence workflow runs. No schema or migration changes were needed.
+- A protected Task-assistant API endpoint and frontend question flow with
+  loading, empty-result, evidence, validation, and provider-error states.
+- Backend typecheck passed and 44 backend tests passed, including dedicated
+  database persistence/API tests. The frontend production build passed.
+
+No live OpenAI request has been made; the model key must be configured locally
+as `OPENAI_API_KEY` and must never be committed or pasted into chat. The
+Playwright assistant workflow still needs a confirmed run.
+
+### Next
+
+1. Run the Playwright suite and resolve any assistant UI or browser integration
+   failures.
+2. With a locally configured key, perform a controlled end-to-end smoke test
+   against the dedicated test database; verify sources, empty results,
+   provider errors, and persisted conversation/tool records.
+3. Review the API and UI behavior before treating the first AI vertical slice
+   as complete. Keep authentication, authorization, Microsoft Graph, RAG,
+   embeddings, and write-capable tools deferred.

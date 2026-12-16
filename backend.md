@@ -14,7 +14,7 @@
 &#x20;**Development Environment:** Windows, VS Code, GitHub Copilot\
 &#x20;**Document Version:** 1.1\
 &#x20;**Reference Date:** 15 December 2026\
-&#x20;**Project Status:** Database foundation completed; backend implementation next\
+&#x20;**Project Status:** Backend foundation and initial frontend integration completed; first bounded AI orchestrator implemented and mock-tested; API integration pending\
 &#x20;**Development Target:** Localhost prototype
 
 ---
@@ -170,19 +170,20 @@ necessarily installed or implemented.
 | --- | --- |
 | Frontend | React 19, TypeScript, Vite 6 |
 | UI styling | Existing custom CSS theme; `lucide-react` icons. Tailwind CSS and shadcn/ui are not currently used. |
-| Backend | Node.js + TypeScript + Fastify are proposed; no backend application exists yet. |
+| Backend | Node.js + TypeScript + Fastify are implemented in `backend/`; Prisma 7 uses the shared root-generated client. |
 | Database | PostgreSQL; local database setup was previously reported complete. |
 | ORM | Prisma 7.10.1, with `prisma7.config.ts` and the PostgreSQL driver adapter. |
-| Validation and logging | Zod and Pino are proposed; verify package manifests before adding them. |
-| AI provider and orchestration | OpenAI API and a custom TypeScript orchestrator are future work, not implemented. |
-| Search and retrieval | PostgreSQL full-text search is a possible first step. `pgvector` is deferred; the schema explicitly defers embeddings pending a model and dimension decision. |
+| Validation and logging | Zod request validation and Fastify/Pino logging are implemented for the current API. |
+| AI provider and orchestration | A bounded Task orchestrator and OpenAI Responses adapter for `gpt-6-luna` are implemented and mock-tested. They are not connected to an HTTP endpoint or UI; no live provider call has been made. |
+| Search and retrieval | Structured PostgreSQL CRUD is implemented. Full-text/RAG retrieval is not. `pgvector` and embeddings remain deferred pending a verified source need and model/dimension decision. |
 | Application authentication | Not implemented or finalized. Microsoft OAuth/MSAL is a possible future direction, separate from Microsoft Graph permissions. |
 | Microsoft integrations and jobs | Microsoft Graph and `node-cron` are future work. |
-| Testing | Vitest and Playwright are proposed. The current frontend package has no test script or test dependency. |
+| Testing | Backend Node test-runner coverage and frontend Playwright browser tests are implemented. |
 
-Before installing anything, inspect the root and frontend package manifests.
-Choose a package/workspace strategy for the proposed backend so it uses the
-same generated Prisma Client and adapter versions as the schema toolchain.
+The repository currently uses separate root Prisma, backend, and frontend
+package manifests. The backend resolves the Prisma Client generated from the
+root schema. Preserve this working setup; do not introduce a workspace
+refactor or AI dependency without a concrete implementation need.
 
 ---
 
@@ -321,11 +322,10 @@ pg
 
 
 
-The read-only database connection test was reported successful.
-
-A separate CRUD test was intentionally skipped.
-
-CRUD behavior should be tested while implementing actual backend services.
+The client is generated from the root schema. Backend CRUD and dedicated
+database integration tests now exercise reads, writes, validation, audit
+transactions, and database error handling against the dedicated `cxoa_test`
+database.
 
 ## 4.5 Security Notes
 
@@ -386,25 +386,26 @@ npm audit fix --force
 
 ## 4.7 Frontend and API Baseline
 
-The current frontend is a React/Vite prototype organized under
-`frontend/src/app`, `components`, `data`, `pages`, `styles`, and `types`.
-It starts on a visual login screen; submitting that form does not authenticate
-the user or send credentials. The preview workspaces store generic drafts in
-browser `localStorage`.
+The React/Vite frontend has Project, PlanningCycle, and Task workspaces
+connected to the Fastify API and PostgreSQL. Their create/read/update/delete
+flows have browser-level coverage. Other business workspaces still use
+browser-local drafts and are not represented as database-backed functionality.
 
-There are no backend source files or API routes in the current repository.
-`frontend/vite.config.ts` only proxies `/api` requests to
-`http://127.0.0.1:3000` during Vite development; it does not provide an API
-server or production proxy.
+The sign-in screen remains visual only. The development bearer token and
+loopback binding are not production authentication or authorization. The
+Assistant workspace is a placeholder; it does not call an AI provider or
+backend AI endpoint.
 
-The root package contains Prisma/database dependencies. The frontend has its
-own package and lockfile. Fastify and Zod are not currently declared in either
-package. The existing `test-db.cjs` is a connection smoke test, not a backend
-service; use its `PrismaPg` adapter setup as a reference when creating the
-shared backend Prisma plugin.
-
-Do not treat the login screen, sidebar module selection, or local draft
-storage as authentication, URL routing, or API persistence.
+The backend exposes health, model metadata, generic record routes, and aliases
+for projects, cycles, and tasks. A provider-neutral registry exposes one
+validated, read-only Task query. A bounded orchestrator and OpenAI adapter are
+implemented but are not exposed through an AI endpoint; there is no
+conversation API, document ingestion, Graph synchronization, or RAG retrieval
+implementation. A persistence service now stores Task assistant user/assistant
+messages and tool outcomes in the existing Conversation, Message, and
+ToolExecution models. It prunes records older than 30 days when the assistant
+workflow runs. Memory, KnowledgeDocument, and KnowledgeChunk remain schema-only;
+the KnowledgeChunk embedding is explicitly deferred.
 
 # 5. Database Architecture
 
@@ -2991,192 +2992,90 @@ It must not confidently report the old execution-log value.
 
 ## Phase 0: Repository Inspection
 
-**Status: Next**
+**Status: Completed**
 
-Before changing code:
-
-1. Inspect current folder structure.
-2. Read `package.json`.
-3. Read the actual Prisma schema.
-4. Check migration status.
-5. Inspect existing frontend.
-6. Identify installed dependencies.
-7. Check Git status.
-8. Review npm vulnerabilities.
-
-Acceptance criteria:
-
-- Existing implementation understood.
-- No unnecessary package installations.
-- No accidental database modifications.
-- Frontend requirements mapped to database models.
+The repository, schema, API, frontend, package boundaries, and test setup have
+been inspected. Continue to inspect the specific code touched by each ticket;
+do not repeat setup or migrations without a concrete reason.
 
 ## Phase 1: Fastify + Prisma Backend
 
-Build:
+**Status: Completed for the current Project, PlanningCycle, and Task scope**
 
-- Fastify application
-- Prisma connection
-- Environment validation
-- Error handling
-- Health and database-health endpoints
-- PlanningCycle service
-- Task service
-- Basic CRUD APIs
-- Audit logging
-
-Acceptance criteria:
-
-- Backend starts.
-- PostgreSQL connection works.
-- API retrieves records.
-- API creates records.
-- API updates records.
-- Validation works.
-- Errors are handled correctly.
-- Development writes bind to loopback only; they are not represented as
-  authenticated or production-safe.
-- Audit actor values come from trusted server context. Do not label
-  anonymous writes as `USER`.
-- Integration tests use a dedicated test database, not the existing
-  development database.
+Fastify, Prisma, validation, health checks, CRUD routes, audit transactions,
+and sanitized temporary-database error handling are implemented. Backend
+type-checking and tests pass; database integration tests use `cxoa_test`.
+Development token protection is not production authentication.
 
 ## Phase 2: Frontend Integration
 
-Do not connect the generic local-draft dialog directly to model APIs.
-First add model-specific forms and payload mappings for the API contract.
+**Status: Partially completed**
 
-Begin with:
-
-1. Planning cycle.
-2. Tasks.
-3. Goals.
-4. Campaigns.
-
-Acceptance criteria:
-
-- Form submissions persist in PostgreSQL.
-- Saved records appear after refresh.
-- Validation errors display correctly.
-- Existing UI behavior is preserved.
-- Local `localStorage` drafts remain distinguishable from server-backed
-  records; do not silently import or discard them.
+Project, PlanningCycle, and Task have API-backed create/read/update/delete
+flows and repeatable browser coverage. Other business workspaces remain
+localStorage-backed. Extend this phase only for an explicitly prioritized
+business need; do not mistake local drafts for persisted records.
 
 ## Phase 3: Business Logic
 
-Implement:
+**Status: Not implemented**
 
-- KPI calculations
-- Budget tracking
-- Campaign performance
-- Sales analytics
-- Project status calculations
-- Dashboard aggregation
-
-Acceptance criteria:
-
-- Calculations are deterministic.
-- Source data is traceable.
-- Related records update correctly.
-- Duplicate financial counting is prevented.
+KPI calculations, budget tracking, campaign/sales analytics, and dashboard
+aggregation remain future work. Implement deterministic, tested backend
+services before asking AI to interpret their results.
 
 ## Phase 4: AI Orchestrator
 
-Implement:
+**Status: First bounded Task orchestrator and OpenAI adapter implemented and mock-tested; API integration not started**
 
-- External model API connection
-- Conversation storage
-- Context builder
-- Tool registry
-- Dynamic workflow execution
-- Tool logging
-- Approval mechanism
-
-Acceptance criteria:
-
-- AI can retrieve business information.
-- AI can call validated tools.
-- AI can create an authorized task.
-- All executions are logged.
-- Unauthorized actions are blocked.
+Continue with a bounded, read-only structured-data question-answering slice.
+The approved Task query contract and shared, field-limited query service are
+backed by a provider-neutral registry with one validated read-only tool. OpenAI
+is the selected provider and `gpt-6-luna` the selected model. The adapter uses
+local `OPENAI_API_KEY` configuration, stateless requests, a 15-second timeout,
+zero retries, and at most one tool call. Orchestration, source grounding, and
+persistence have mock/dedicated-database coverage; no live provider request has
+been made. The next step is HTTP API integration, followed by the Assistant UI.
+Do not enable write tools until real authentication/authorization, permissions,
+approvals, and execution logging are implemented and tested. The staged
+acceptance tests and dependencies are tracked in `TODO.md`.
 
 ## Phase 5: Microsoft Graph
 
-Implement:
+**Status: Intentionally deferred**
 
-1. Microsoft authentication.
-2. Calendar integration.
-3. Local event caching.
-4. Synchronization engine.
-5. Microsoft To Do.
-6. Outlook Mail.
-7. OneDrive.
-
-Acceptance criteria:
-
-- Connected account works.
-- Calendar events can be retrieved.
-- Authorized events can be created.
-- Manual changes synchronize.
-- Failed synchronization is visible.
+Do not add Graph packages, authentication, synchronization, or external data
+access as part of the initial AI slice. Revisit only when the user explicitly
+starts the Microsoft integration milestone and its account, scopes, and data
+handling requirements are available.
 
 ## Phase 6: Hybrid Retrieval and RAG
 
-Implement:
+**Status: Architecture documented; implementation not started**
 
-- Full-text search
-- Document ingestion
-- Email indexing
-- Knowledge chunking
-- Selective embeddings
-- Vector retrieval
-- Hybrid ranking
-- Source citations
-
-Acceptance criteria:
-
-- Structured questions use SQL.
-- Document questions retrieve relevant passages.
-- Answers cite original sources.
-- Unchanged documents are not repeatedly embedded.
+Structured business questions should use SQL/services. RAG requires an actual
+authorized document source and ingestion need; neither is currently
+implemented. Evaluate PostgreSQL full-text search first. Decide on embeddings,
+dimensions, and vector storage only after a measured retrieval requirement.
+Tests must prove source attribution, relevance, and idempotent re-ingestion
+before this capability is described as available.
 
 ## Phase 7: Memory and Background Automation
 
-Implement:
+**Status: Not implemented**
 
-- Persistent memory
-- Conversation summarization
-- Scheduled synchronization
-- KPI refresh jobs
-- Reminder evaluation
-- Data freshness monitoring
-
-Acceptance criteria:
-
-- Useful preferences persist.
-- Synchronization works periodically.
-- Failed jobs are visible.
-- KPI calculations refresh appropriately.
+Memory behavior and background jobs remain deferred until a user-facing
+workflow establishes their need, retention policy, and operational requirements.
 
 ## Phase 8: Testing and Hardening
 
-Implement:
+**Status: In progress as a continuous requirement**
 
-- Unit tests
-- Integration tests
-- Browser tests
-- AI evaluation tests
-- Permission tests
-- Error recovery tests
-- Security review
-
-Acceptance criteria:
-
-- Core workflows pass.
-- Database operations are reliable.
-- Tool execution is auditable.
-- Sensitive data is protected.
-- Performance and API usage are measured.
+Backend checks, dedicated-database integration tests, and Playwright browser
+tests already cover the current CRUD scope. Add focused unit, integration,
+browser, mocked-provider, grounding, permission, and error tests with each new
+vertical slice. Never claim AI capability without executing its relevant
+tests.
 
 ---
 
@@ -3236,164 +3135,76 @@ Never report a component as working without appropriate testing or evidence.
 
 # 32. Current Project Status
 
-| Component                   | Status                   |
-| --------------------------- | ------------------------ |
-| Project vision              | Finalized                |
-| Architecture direction      | Finalized                |
-| Technology stack            | Selected                 |
-| PostgreSQL installation     | Completed                |
-| Local database creation     | Completed                |
-| Prisma initialization       | Completed                |
-| Prisma schema               | Validated                |
-| 30 database models          | Migrated                 |
-| Database migration          | Completed                |
-| Prisma Client generation    | Completed                |
-| Database read connection    | Reported successful      |
-| React/Vite frontend          | Present; local prototype |
-| Login screen                 | Present; visual only     |
-| Backend source and routes    | Not present              |
-| GitHub repository           | User reports pushed      |
-| Fastify application         | Not present              |
-| Backend CRUD services       | Pending                  |
-| Frontend API integration    | Pending                  |
-| Application authentication  | Not implemented          |
-| KPI calculation engine      | Pending                  |
-| AI orchestrator             | Pending                  |
-| Flexible tool registry      | Pending                  |
-| Dynamic workflow engine     | Pending                  |
-| Microsoft Graph integration | Pending                  |
-| Synchronization engine      | Pending                  |
-| Hybrid retrieval            | Pending                  |
-| RAG                         | Pending                  |
-| Long-term memory services   | Pending                  |
-| Background workers          | Pending                  |
-| AI evaluation               | Pending                  |
+| Component | Current status |
+| --- | --- |
+| PostgreSQL and Prisma schema/migration | Implemented; test writes use dedicated `cxoa_test`. |
+| Fastify API and Project/PlanningCycle/Task CRUD | Implemented and covered by backend tests. |
+| Project/PlanningCycle/Task frontend integration | Implemented and covered by Playwright browser tests. |
+| Other business workspace persistence | Still localStorage-backed. |
+| Authentication/authorization | Not implemented; local development token only. |
+| AI Assistant UI | Placeholder only; no AI request is sent. |
+| Conversation, Message, ToolExecution models | Used for bounded Task assistant persistence with 30-day retention; no AI HTTP endpoint is connected yet. |
+| Memory, KnowledgeDocument, KnowledgeChunk models | Present in Prisma schema only; no memory or ingestion service uses them. |
+| Shared Task query and provider-neutral tool registry | Implemented and tested; one bounded, read-only Task tool is exposed. |
+| OpenAI adapter, bounded orchestrator, answer citations | Implemented and mock-tested; no live provider request or HTTP/UI integration yet. |
+| Microsoft Graph, document synchronization, RAG, embeddings, vector search | Not implemented and intentionally deferred pending prerequisites. |
+| Backend and browser test foundations | Implemented for the current CRUD and database outage/recovery behavior. |
 
 ---
 
 # 33. Immediate Next Step
 
-The database foundation is ready.
+Core CRUD and initial frontend integration are complete for Project,
+PlanningCycle, and Task. The first AI use-case contract, shared Task query,
+provider-neutral read-only registry, bounded orchestrator, and OpenAI adapter
+are implemented and mock-tested. `gpt-6-luna` is the selected model; no live API
+request has been made. Next, establish bounded conversation and tool-execution
+persistence before API/UI integration. Keep the initial slice separate from
+Microsoft Graph, RAG, embeddings, and write-capable AI tools.
 
-**The next implementation task is connecting Fastify and Prisma to build the first working backend API.**
+### Proposed first AI contract
 
-Do not begin by redesigning the database.
+- **Use case:** Answer a request to find Tasks by status, priority, owner,
+  and/or due-date range. Do not call results "my tasks"; no user identity or
+  record-level authorization exists.
+- **User input:** One trimmed question, 1-1000 characters.
+- **Tool input:** Strict optional filters only: schema `WorkStatus`, schema
+  `PriorityLevel`, exact owner, inclusive ISO `dueAfter`/`dueBefore`. At least
+  one filter is required; invalid values and inverted date ranges are rejected.
+- **Data returned to the model:** At most 20 Tasks; only ID, title, owner,
+  status, priority, and due date. Order due date ascending, null dates last,
+  then ID ascending.
+- **Answer:** `answered`, `no_results`, or `clarification_required`; cite only
+  returned rows with Task ID, title, and the fields cited. Include `totalMatched`
+  and `truncated` so capped results are not described as complete. No-result
+  answers contain no sources.
 
-Start by inspecting the repository.
-
-Run these commands in PowerShell:
-
-
-
-cd C:\I-02\CXOA
-
-git status --short
-
-Get-ChildItem -Force
-
-Get-Content .\package.json
-
-Get-Content .\prisma7.config.ts
-
-npx.cmd --no-install prisma validate --config .\prisma7.config.ts
-
-npx.cmd --no-install prisma migrate status --config .\prisma7.config.ts
-
-npm.cmd audit
-
-Push-Location .\frontend
-
-npm.cmd audit
-
-Pop-Location
-
-
-
-These are inspection and validation commands.
-
-Do not run another migration unless an actual schema change has been reviewed.
-
-### First Implementation Target
-
-Build:
-
-1. Fastify server.
-2. Shared Prisma connection.
-3. Health and database-health endpoints.
-4. PlanningCycle API.
-5. Task API.
-6. Zod validation.
-7. Basic audit logging.
-
-Do not connect the generic local-draft dialog directly to a model API.
-First add model-specific cycle/task forms and payload mappings. A cycle
-form must supply `name`, `startDate`, and `endDate`; task status values
-must map from display labels to the exact Prisma enum values. Keep local
-drafts separate from server-backed records until a migration/import
-decision is made.
-
-This provides the first complete vertical slice:
-
-
-
-Frontend Form
-
-      |
-
-Fastify API
-
-      |
-
-Business Service
-
-      |
-
-Prisma
-
-      |
-
-PostgreSQL
-
-      |
-
-Saved Record
-
-      |
-
-Frontend Display
-
-
-
-Once this works, expand the same pattern to the other business modules.
+The user approved this first-slice contract on 16 December 2026. It does not
+authorize access outside the current development API.
+The shared Task query service, approved-field projection, and single-tool
+registry are implemented and tested; the model adapter, orchestration, and
+answer/source formatting are still future work.
 
 ---
 
 # 34. Outstanding Architecture Decisions
 
-The following questions remain open and should not be treated as settled implementation details:
+The following decisions remain open. Resolve each only when its implementation
+phase is near; none blocks the initial read-only AI design:
 
-1. What npm workspace/package strategy should own backend dependencies
-   while keeping the generated Prisma Client and adapter aligned?
-2. What model-specific forms and API payload mappings should replace the
-   generic local-draft dialog?
-3. What application authentication/session design and development actor
-   should be used? Microsoft Graph authorization is not a substitute.
-4. Does the existing KPI model need a separate historical evaluation table?
-5. Which campaign lifecycle features require dedicated tables?
-6. How should opportunities be linked to resulting projects?
-7. How should campaign-attributed revenue be calculated without double
-   counting?
-8. Which Microsoft Graph permissions and endpoints work with the selected
-   personal account?
-9. What synchronization freshness limits are acceptable?
-10. Which embedding model and vector dimensions should be used?
-11. Which external AI model version should be selected?
-12. What approval interface should the frontend provide?
-13. What data retention rules should apply to emails, documents, and
-    conversations?
-14. What backup strategy should protect the local database?
+1. What authentication, user identity, and authorization policy is needed
+   before exposing AI or enabling write tools?
+2. Which document source and access rules justify ingestion/RAG, and only then
+   which embedding model, dimensions, and retrieval storage are appropriate?
+3. Which approval UI and permission checks are required before any write tool?
+4. Resolve KPI history, campaign/revenue rules, Graph permissions/sync
+   freshness, and backup policy in their respective later implementation
+   phases.
 
-Resolve these when their implementation phase arrives, rather than blocking the initial backend build.
+The existing one-orchestrator design, SQL for structured facts, selective
+retrieval, validated backend tools, and no-premature-vector-database direction
+remain the working architecture. They are design decisions, not implemented
+capabilities.
 
 ---
 
@@ -3414,12 +3225,14 @@ When continuing development in another session, use the following context.
 
 ### Confirmed Progress
 
-- Database created.
-- Schema validated.
-- Initial migration applied.
-- 31 PostgreSQL tables verified.
-- Prisma Client generated.
-- Database read connection reported successful.
+- Database and Prisma schema/migration are established; Prisma Client is
+  generated from the root schema.
+- Fastify/Prisma CRUD for Project, PlanningCycle, and Task is implemented and
+  tested using the dedicated test database.
+- Those three workspaces are API-backed and have Playwright browser coverage.
+- Database outage/recovery behavior has controlled mock coverage.
+- AI orchestrator and provider adapter are mock-tested but not connected to an
+  API/UI; Graph integration and RAG remain unimplemented.
 
 ### Architecture Decisions
 
@@ -3431,7 +3244,8 @@ When continuing development in another session, use the following context.
 - Hybrid SQL, keyword and semantic retrieval.
 - RAG for relevant emails and documents.
 - Conversation context management and persistent memory.
-- Microsoft Graph integration through a personal account.
+- Possible future Microsoft Graph integration; account and permissions remain
+  to be confirmed in that milestone.
 - Local synchronized external-data cache.
 - Execution logging and audit.
 - Deterministic KPI calculations.
@@ -3439,7 +3253,8 @@ When continuing development in another session, use the following context.
 
 ### Immediate Work
 
-Inspect the repository, then implement Fastify + Prisma APIs.
+Follow the dependency-ordered AI tickets in `TODO.md`; do not repeat completed
+database/API setup or start Graph, RAG, or write-tool implementation early.
 
 Do not repeat completed database setup.
 

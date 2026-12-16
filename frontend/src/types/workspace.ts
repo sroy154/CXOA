@@ -7,9 +7,12 @@ export type RecordItem = {
   status: string;
   dueDate: string;
   notes: string;
+  startDate?: string;
 };
 
-export type RecordDraft = Omit<RecordItem, 'id'>;
+export type RecordDraft = Omit<RecordItem, 'id'> & {
+  startDate?: string;
+};
 
 export type WorkspaceModule = {
   id: string;

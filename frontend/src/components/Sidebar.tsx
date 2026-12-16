@@ -13,6 +13,7 @@ export default function Sidebar({
   mobileOpen,
   onNavigate,
 }: SidebarProps) {
+  const serverBacked = ['cycles', 'projects', 'tasks'].includes(activeId);
   const className = [
     'sidebar',
     collapsed ? 'compact' : '',
@@ -60,7 +61,7 @@ export default function Sidebar({
         {!collapsed && (
           <span>
             Local prototype
-            <small>Frontend only</small>
+            <small>{serverBacked ? 'Backend connected' : 'Frontend-only preview'}</small>
           </span>
         )}
       </div>
